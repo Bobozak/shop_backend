@@ -5,6 +5,7 @@ from django.db import transaction
 from product_variants.models import ProductVariant
 from rest_framework import serializers
 from shopping_cart.models import ShoppingCart
+from shopping_cart.stock import ensure_quantity_fits_stock
 
 from .models import Order, OrderItem
 
@@ -27,15 +28,7 @@ def _ensure_can_be_bought(variant, quantity: int, currency_code: str) -> None:
             {"detail": f"{variant.sku} has no price in {currency_code}."}
         )
 
-    if quantity > variant.stock:
-        raise serializers.ValidationError(
-            {
-                "detail": (
-                    f"Not enough stock for {variant.sku}: "
-                    f"requested {quantity}, available {variant.stock}."
-                )
-            }
-        )
+    ensure_quantity_fits_stock(variant, quantity)
 
 
 @transaction.atomic

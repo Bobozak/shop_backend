@@ -4,7 +4,7 @@ from .models import CartItem, ShoppingCart
 
 
 class CartItemSerializer(serializers.ModelSerializer):
-    def validate(self, attrs):
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
         quantity = attrs.get("quantity", 1)
 
         if quantity is None:

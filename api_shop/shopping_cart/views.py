@@ -1,3 +1,4 @@
+from product_variants.models import ProductVariant
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -104,6 +105,6 @@ class CartItemViewSet(ModelViewSet):
             **kwargs,
         )
 
-    def _ensure_stock(self, variant, quantity):
+    def _ensure_stock(self, variant: ProductVariant, quantity: int) -> None:
         variant.refresh_from_db(fields=["stock"])
         ensure_quantity_fits_stock(variant, quantity)

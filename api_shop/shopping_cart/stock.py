@@ -1,7 +1,8 @@
+from product_variants.models import ProductVariant
 from rest_framework import serializers
 
 
-def ensure_quantity_fits_stock(variant, quantity) -> None:
+def ensure_quantity_fits_stock(variant: ProductVariant, quantity: int) -> None:
     if quantity > variant.stock:
         raise serializers.ValidationError(
             {

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
+from shopping_cart.merge import merge_guest_cart_from_request
 
 from users.serializers import (
     ActivationCodeSerializer,
@@ -35,6 +36,7 @@ class GoogleAuthView(APIView):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         tokens = serializer.save()
+        merge_guest_cart_from_request(request, serializer.user)
 
         return Response(tokens, status=status.HTTP_200_OK)
 
@@ -156,6 +158,7 @@ class CustomTokenObtainPairView(APIView):
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
+        merge_guest_cart_from_request(request, serializer.user)
         return Response(serializer.validated_data, status=status.HTTP_200_OK)
 
 

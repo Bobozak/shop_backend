@@ -108,6 +108,7 @@ class GoogleAuthSerializer(serializers.Serializer):
                 pass
 
         refresh = RefreshToken.for_user(user)
+        self.user = user
 
         return {
             "refresh": str(refresh),
@@ -159,6 +160,7 @@ class CustomTokenObtainPairSerializer(serializers.Serializer):
             raise serializers.ValidationError({"detail": "User account is inactive"})
 
         refresh = RefreshToken.for_user(user_obj)
+        self.user = user_obj
 
         return {
             "refresh": str(refresh),

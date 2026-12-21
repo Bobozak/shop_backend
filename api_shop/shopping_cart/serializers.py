@@ -42,6 +42,7 @@ class ShoppingCartSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "user",
+            "guest_token",
             "items",
             "created_at",
             "updated_at",
@@ -49,6 +50,7 @@ class ShoppingCartSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "user",
+            "guest_token",
             "items",
             "created_at",
             "updated_at",

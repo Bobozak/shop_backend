@@ -1,21 +1,38 @@
 from product_variants.models import ProductVariant
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ViewSet
 
-from .models import CartItem, ShoppingCart
+from .carts import get_cart, get_or_create_cart_for_write
+from .models import CartItem
 from .serializers import CartItemSerializer, ShoppingCartSerializer
 from .stock import ensure_quantity_fits_stock
 
+EMPTY_CART = {
+    "id": None,
+    "user": None,
+    "guest_token": None,
+    "items": [],
+    "created_at": None,
+    "updated_at": None,
+}
+
+
+def _cart_item_payload(item, cart) -> dict:
+    data = CartItemSerializer(item).data
+    if cart.guest_token is not None:
+        data["guest_token"] = str(cart.guest_token)
+    return data
+
 
 class ShoppingCartViewSet(ViewSet):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def list(self, request):
-        cart, _ = ShoppingCart.objects.get_or_create(
-            user=request.user,
-        )
+        cart = get_cart(request)
+        if cart is None:
+            return Response(EMPTY_CART)
 
         serializer = ShoppingCartSerializer(cart)
         return Response(serializer.data)
@@ -23,17 +40,19 @@ class ShoppingCartViewSet(ViewSet):
 
 class CartItemViewSet(ModelViewSet):
     serializer_class = CartItemSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def get_queryset(self):
-        return CartItem.objects.filter(
-            cart__user=self.request.user,
-        ).select_related("cart", "product_variant")
+        cart = get_cart(self.request)
+        if cart is None:
+            return CartItem.objects.none()
+        return CartItem.objects.filter(cart=cart).select_related(
+            "cart",
+            "product_variant",
+        )
 
     def create(self, request, *args, **kwargs):
-        cart, _ = ShoppingCart.objects.get_or_create(
-            user=request.user,
-        )
+        cart = get_or_create_cart_for_write(request)
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -55,7 +74,7 @@ class CartItemViewSet(ModelViewSet):
             )
             if created:
                 return Response(
-                    self.get_serializer(existing_item).data,
+                    _cart_item_payload(existing_item, cart),
                     status=status.HTTP_201_CREATED,
                 )
 
@@ -65,7 +84,7 @@ class CartItemViewSet(ModelViewSet):
         existing_item.save(update_fields=["quantity", "updated_at"])
 
         return Response(
-            self.get_serializer(existing_item).data,
+            _cart_item_payload(existing_item, cart),
             status=status.HTTP_200_OK,
         )
 

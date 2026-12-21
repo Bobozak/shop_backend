@@ -5,6 +5,7 @@ from profiles.models import Profile
 from profiles.serializers import ProfileSerializer
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
@@ -32,7 +33,12 @@ class GoogleAuthView(APIView):
     permission_classes = [AllowAny]
     serializer_class = GoogleAuthSerializer
 
-    def post(self, request, *args, **kwargs):
+    def post(
+        self,
+        request: Request,
+        *args: object,
+        **kwargs: object,
+    ) -> Response:
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         tokens = serializer.save()
@@ -155,7 +161,12 @@ class CustomTokenObtainPairView(APIView):
     serializer_class = CustomTokenObtainPairSerializer
     permission_classes = [AllowAny]
 
-    def post(self, request, *args, **kwargs):
+    def post(
+        self,
+        request: Request,
+        *args: object,
+        **kwargs: object,
+    ) -> Response:
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         merge_guest_cart_from_request(request, serializer.user)

@@ -1,11 +1,13 @@
 import uuid
 
+from rest_framework.request import Request
+
 from .models import ShoppingCart
 
 CART_TOKEN_HEADER = "X-Cart-Token"
 
 
-def read_guest_token(request) -> uuid.UUID | None:
+def read_guest_token(request: Request) -> uuid.UUID | None:
     raw = request.headers.get(CART_TOKEN_HEADER)
     if not raw:
         return None
@@ -15,7 +17,7 @@ def read_guest_token(request) -> uuid.UUID | None:
         return None
 
 
-def get_cart(request) -> ShoppingCart | None:
+def get_cart(request: Request) -> ShoppingCart | None:
     if request.user and request.user.is_authenticated:
         cart, _ = ShoppingCart.objects.get_or_create(user=request.user)
         return cart
@@ -26,7 +28,7 @@ def get_cart(request) -> ShoppingCart | None:
     return ShoppingCart.objects.filter(guest_token=token, user__isnull=True).first()
 
 
-def get_or_create_cart_for_write(request) -> ShoppingCart:
+def get_or_create_cart_for_write(request: Request) -> ShoppingCart:
     if request.user and request.user.is_authenticated:
         cart, _ = ShoppingCart.objects.get_or_create(user=request.user)
         return cart

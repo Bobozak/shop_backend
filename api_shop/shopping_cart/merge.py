@@ -1,16 +1,21 @@
+import uuid
+
 from django.db import transaction
+from product_variants.models import ProductVariant
+from rest_framework.request import Request
+from users.models import CustomUser
 
 from .carts import read_guest_token
 from .models import CartItem, ShoppingCart
 
 
-def _line_can_merge(variant) -> bool:
+def _line_can_merge(variant: ProductVariant) -> bool:
     product = variant.product
     return bool(variant.is_active and product.is_active and variant.stock > 0)
 
 
 @transaction.atomic
-def merge_guest_cart(user, token) -> None:
+def merge_guest_cart(user: CustomUser, token: uuid.UUID) -> None:
     guest_cart = (
         ShoppingCart.objects.select_for_update()
         .filter(guest_token=token, user__isnull=True)
@@ -56,7 +61,7 @@ def merge_guest_cart(user, token) -> None:
     guest_cart.delete()
 
 
-def merge_guest_cart_from_request(request, user) -> None:
+def merge_guest_cart_from_request(request: Request, user: CustomUser) -> None:
     token = read_guest_token(request)
     if token is None:
         return

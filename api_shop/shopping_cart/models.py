@@ -18,7 +18,7 @@ class ShoppingCart(TimeStampMixin):
         unique=True,
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         if self.user_id:
             return f"Shopping cart of {self.user.email}"
         return f"Guest cart {self.guest_token}"
@@ -52,7 +52,7 @@ class CartItem(TimeStampMixin):
         default=1,
     )
 
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.product_variant.sku} x {self.quantity}"
 
     class Meta:

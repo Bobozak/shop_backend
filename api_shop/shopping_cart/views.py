@@ -1,15 +1,17 @@
+from django.db.models import QuerySet
 from product_variants.models import ProductVariant
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet, ViewSet
 
 from .carts import get_cart, get_or_create_cart_for_write
-from .models import CartItem
+from .models import CartItem, ShoppingCart
 from .serializers import CartItemSerializer, ShoppingCartSerializer
 from .stock import ensure_quantity_fits_stock
 
-EMPTY_CART = {
+EMPTY_CART: dict[str, object] = {
     "id": None,
     "user": None,
     "guest_token": None,
@@ -19,8 +21,8 @@ EMPTY_CART = {
 }
 
 
-def _cart_item_payload(item, cart) -> dict:
-    data = CartItemSerializer(item).data
+def _cart_item_payload(item: CartItem, cart: ShoppingCart) -> dict[str, object]:
+    data: dict[str, object] = dict(CartItemSerializer(item).data)
     if cart.guest_token is not None:
         data["guest_token"] = str(cart.guest_token)
     return data
@@ -29,7 +31,7 @@ def _cart_item_payload(item, cart) -> dict:
 class ShoppingCartViewSet(ViewSet):
     permission_classes = [AllowAny]
 
-    def list(self, request):
+    def list(self, request: Request) -> Response:
         cart = get_cart(request)
         if cart is None:
             return Response(EMPTY_CART)
@@ -42,7 +44,7 @@ class CartItemViewSet(ModelViewSet):
     serializer_class = CartItemSerializer
     permission_classes = [AllowAny]
 
-    def get_queryset(self):
+    def get_queryset(self) -> QuerySet[CartItem]:
         cart = get_cart(self.request)
         if cart is None:
             return CartItem.objects.none()
@@ -51,7 +53,12 @@ class CartItemViewSet(ModelViewSet):
             "product_variant",
         )
 
-    def create(self, request, *args, **kwargs):
+    def create(
+        self,
+        request: Request,
+        *args: object,
+        **kwargs: object,
+    ) -> Response:
         cart = get_or_create_cart_for_write(request)
 
         serializer = self.get_serializer(data=request.data)
@@ -88,7 +95,12 @@ class CartItemViewSet(ModelViewSet):
             status=status.HTTP_200_OK,
         )
 
-    def update(self, request, *args, **kwargs):
+    def update(
+        self,
+        request: Request,
+        *args: object,
+        **kwargs: object,
+    ) -> Response:
         partial = kwargs.pop("partial", False)
         instance = self.get_object()
         serializer = self.get_serializer(instance, data=request.data, partial=partial)
@@ -108,7 +120,12 @@ class CartItemViewSet(ModelViewSet):
 
         return Response(serializer.data)
 
-    def partial_update(self, request, *args, **kwargs):
+    def partial_update(
+        self,
+        request: Request,
+        *args: object,
+        **kwargs: object,
+    ) -> Response:
         instance = self.get_object()
         quantity = request.data.get("quantity")
 

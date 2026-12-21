@@ -1,8 +1,13 @@
 import uuid
+from collections.abc import Callable
 
 import pytest
 from django.urls import reverse
+from product_variants.models import ProductVariant
+from pytest_django.fixtures import Settings
+from rest_framework.response import Response
 from rest_framework.test import APIClient
+from users.models import CustomUser
 
 from shopping_cart.models import CartItem, ShoppingCart
 
@@ -13,23 +18,30 @@ LIST_URL = reverse("cart-items-list")
 LOGIN_URL = reverse("token_obtain_pair")
 GOOGLE_URL = reverse("google-auth")
 
+MakeVariant = Callable[..., ProductVariant]
+GoogleClaims = Callable[..., dict[str, object]]
+
 
 @pytest.fixture
-def guest_client():
+def guest_client() -> APIClient:
     return APIClient()
 
 
 @pytest.fixture
-def google_claims(monkeypatch):
-    holder = {}
+def google_claims(monkeypatch: pytest.MonkeyPatch) -> GoogleClaims:
+    holder: dict[str, dict[str, object]] = {}
 
-    def fake_verify(token, request, client_id=None):
+    def fake_verify(
+        token: str,
+        request: object,
+        client_id: str | None = None,
+    ) -> dict[str, object]:
         return holder["claims"]
 
     monkeypatch.setattr("users.serializers.id_token.verify_oauth2_token", fake_verify)
 
-    def _set(**overrides):
-        claims = {
+    def _set(**overrides: object) -> dict[str, object]:
+        claims: dict[str, object] = {
             "iss": "accounts.google.com",
             "email": "customer@example.com",
             "email_verified": True,
@@ -43,8 +55,13 @@ def google_claims(monkeypatch):
     return _set
 
 
-def add_guest_item(client, variant, quantity=1, token=None):
-    headers = {}
+def add_guest_item(
+    client: APIClient,
+    variant: ProductVariant,
+    quantity: int = 1,
+    token: uuid.UUID | str | None = None,
+) -> Response:
+    headers: dict[str, str] = {}
     if token is not None:
         headers["HTTP_X_CART_TOKEN"] = str(token)
     return client.post(
@@ -55,15 +72,21 @@ def add_guest_item(client, variant, quantity=1, token=None):
     )
 
 
-def get_cart(client, token=None):
-    headers = {}
+def get_cart(
+    client: APIClient,
+    token: uuid.UUID | str | None = None,
+) -> Response:
+    headers: dict[str, str] = {}
     if token is not None:
         headers["HTTP_X_CART_TOKEN"] = str(token)
     return client.get(CART_URL, **headers)
 
 
-def login(client, token=None):
-    headers = {}
+def login(
+    client: APIClient,
+    token: uuid.UUID | str | None = None,
+) -> Response:
+    headers: dict[str, str] = {}
     if token is not None:
         headers["HTTP_X_CART_TOKEN"] = str(token)
     return client.post(
@@ -74,7 +97,10 @@ def login(client, token=None):
     )
 
 
-def test_guest_post_returns_token_and_get_sees_the_item(guest_client, make_variant):
+def test_guest_post_returns_token_and_get_sees_the_item(
+    guest_client: APIClient,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=5)
 
     created = add_guest_item(guest_client, variant, 2)
@@ -90,7 +116,7 @@ def test_guest_post_returns_token_and_get_sees_the_item(guest_client, make_varia
     assert ShoppingCart.objects.filter(guest_token=token, user=None).count() == 1
 
 
-def test_guest_get_without_token_creates_nothing(guest_client):
+def test_guest_get_without_token_creates_nothing(guest_client: APIClient) -> None:
     response = get_cart(guest_client)
 
     assert response.status_code == 200
@@ -100,8 +126,11 @@ def test_guest_get_without_token_creates_nothing(guest_client):
 
 
 def test_login_merges_guest_cart_into_the_account(
-    guest_client, api_client, user, make_variant
-):
+    guest_client: APIClient,
+    api_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=5)
     token = add_guest_item(guest_client, variant, 2).json()["guest_token"]
 
@@ -116,7 +145,11 @@ def test_login_merges_guest_cart_into_the_account(
     assert user_cart.json()["items"][0]["quantity"] == 2
 
 
-def test_login_sums_the_same_variant(guest_client, user, make_variant):
+def test_login_sums_the_same_variant(
+    guest_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=10)
     cart, _ = ShoppingCart.objects.get_or_create(user=user)
     CartItem.objects.create(cart=cart, product_variant=variant, quantity=3)
@@ -128,7 +161,11 @@ def test_login_sums_the_same_variant(guest_client, user, make_variant):
     assert CartItem.objects.get(cart=cart, product_variant=variant).quantity == 5
 
 
-def test_login_caps_merged_quantity_at_stock(guest_client, user, make_variant):
+def test_login_caps_merged_quantity_at_stock(
+    guest_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=4)
     cart, _ = ShoppingCart.objects.get_or_create(user=user)
     CartItem.objects.create(cart=cart, product_variant=variant, quantity=3)
@@ -140,7 +177,11 @@ def test_login_caps_merged_quantity_at_stock(guest_client, user, make_variant):
     assert CartItem.objects.get(cart=cart, product_variant=variant).quantity == 4
 
 
-def test_login_skips_zero_stock_and_inactive_items(guest_client, user, make_variant):
+def test_login_skips_zero_stock_and_inactive_items(
+    guest_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+) -> None:
     zero = make_variant(stock=5)
     inactive = make_variant(stock=5, color_name="White")
     token = add_guest_item(guest_client, zero, 1).json()["guest_token"]
@@ -158,8 +199,11 @@ def test_login_skips_zero_stock_and_inactive_items(guest_client, user, make_vari
 
 
 def test_google_login_merges_guest_cart(
-    guest_client, user, make_variant, google_claims
-):
+    guest_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+    google_claims: GoogleClaims,
+) -> None:
     google_claims(email=user.email)
     variant = make_variant(stock=5)
     token = add_guest_item(guest_client, variant, 2).json()["guest_token"]
@@ -178,8 +222,10 @@ def test_google_login_merges_guest_cart(
 
 
 def test_login_without_or_unknown_token_leaves_account_cart(
-    guest_client, user, make_variant
-):
+    guest_client: APIClient,
+    user: CustomUser,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=5)
     cart, _ = ShoppingCart.objects.get_or_create(user=user)
     CartItem.objects.create(cart=cart, product_variant=variant, quantity=1)
@@ -193,7 +239,7 @@ def test_login_without_or_unknown_token_leaves_account_cart(
     assert CartItem.objects.get(cart=cart, product_variant=variant).quantity == 1
 
 
-def test_two_guests_do_not_see_each_others_carts(make_variant):
+def test_two_guests_do_not_see_each_others_carts(make_variant: MakeVariant) -> None:
     first = APIClient()
     second = APIClient()
     variant = make_variant(stock=5)
@@ -209,7 +255,10 @@ def test_two_guests_do_not_see_each_others_carts(make_variant):
     assert get_cart(first, second_token).json()["items"][0]["quantity"] == 2
 
 
-def test_authenticated_cart_crud_still_works(api_client, make_variant):
+def test_authenticated_cart_crud_still_works(
+    api_client: APIClient,
+    make_variant: MakeVariant,
+) -> None:
     variant = make_variant(stock=5)
 
     created = api_client.post(
@@ -226,7 +275,10 @@ def test_authenticated_cart_crud_still_works(api_client, make_variant):
     assert listed.json()["items"][0]["quantity"] == 1
 
 
-def test_cors_preflight_allows_cart_token_header(guest_client, settings):
+def test_cors_preflight_allows_cart_token_header(
+    guest_client: APIClient,
+    settings: Settings,
+) -> None:
     settings.CORS_ALLOWED_ORIGINS = ["http://localhost:3000"]
 
     response = guest_client.options(
